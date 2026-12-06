@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>MOLT — a word game of one-letter transformations</title>
+<meta name="description" content="MOLT: shed a letter, grow a new one. Transmute a word into the target word one letter at a time — but the letter you just shed is sore and won't budge on your next move.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f1220'/%3E%3Ctext x='32' y='44' font-family='Arial' font-size='34' font-weight='bold' fill='%232dd4bf' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0f1220; --card:#171b2e; --card2:#1e2338; --ink:#e8ecf6; --dim:#8b93ab;
+    --accent:#2dd4bf; --accent2:#5eead4; --sore:#f59e0b; --bad:#f87171;
+    --target:#a78bfa; --shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:radial-gradient(1200px 600px at 50% -100px,#1a2038 0%,var(--bg) 55%);
+    color:var(--ink);
+    font-family:ui-rounded,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    min-height:100vh; display:flex; flex-direction:column; align-items:center;
+    user-select:none;
+  }
+  header{
+    width:100%; max-width:680px; display:flex; align-items:center; justify-content:space-between;
+    padding:14px 18px 6px;
+  }
+  .logo{display:flex; gap:4px; align-items:baseline; cursor:default;}
+  .logo b{font-size:30px; letter-spacing:6px; color:var(--accent); font-weight:800;}
+  .logo span{font-size:11px; color:var(--dim); letter-spacing:1px;}
+  .hud{display:flex; gap:14px; align-items:center; font-size:13px;}
+  .hud .stat{text-align:right;}
+  .hud .stat .v{font-weight:700; font-size:16px; color:var(--ink);}
+  .hud .stat .k{color:var(--dim); font-size:10px; letter-spacing:1px; text-transform:uppercase;}
+  .hud button{
+    background:var(--card2); color:var(--dim); border:1px solid #2a3050; border-radius:10px;
+    padding:7px 10px; font-size:14px; cursor:pointer;
+  }
+  .hud button:hover{color:var(--ink);}
+  main{width:100%; max-width:680px; padding:6px 14px 30px;}
+  .card{
+    background:var(--card); border:1px solid #262c48; border-radius:18px; box-shadow:var(--shadow);
+    padding:18px 18px 16px; margin-top:10px;
+  }
+  .lvl-row{display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--dim);}
+  .lvl-row b{color:var(--ink); font-size:14px;}
+  .bar{position:relative; height:8px; background:#242a44; border-radius:99px; margin:12px 0 4px; overflow:hidden;}
+  .bar .fill{
+    position:absolute; inset:0 auto 0 0; width:0%;
+    background:linear-gradient(90deg,var(--sore),var(--accent)); border-radius:99px;
+    transition:width .35s ease;
+  }
+  .dist{font-size:12px; color:var(--dim); margin:4px 0 14px;}
+  .dist b{color:var(--accent2);}
+  .wordrow{display:flex; justify-content:center; gap:8px; margin:6px 0 2px;}
+  .tile{
+    width:64px; height:72px; border-radius:14px; border:2px solid #2c3355;
+    background:var(--card2); color:var(--ink); font-size:34px; font-weight:800;
+    font-family:inherit; cursor:pointer; position:relative; transition:transform .08s, border-color .15s, background .15s;
+  }
+  .tile.sel{border-color:var(--accent); background:#173a37; box-shadow:0 0 0 3px rgba(45,212,191,.18); transform:translateY(-3px);}
+  .tile.sore{
+    background:#3a2c14; border-color:var(--sore); color:#fcd34d; cursor:not-allowed;
+  }
+  .tile.sore::after{
+    content:"sore"; position:absolute; bottom:4px; left:0; right:0; font-size:9px; letter-spacing:2px;
+    text-transform:uppercase; color:#fbbf24; text-align:center;
+  }
+  .tile:not(.sore):hover{border-color:#3d4570;}
+  .tile.shake{animation:sh .3s;}
+  @keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .target-label{display:flex; align-items:center; justify-content:center; gap:10px; margin-top:14px; font-size:12px; color:var(--dim); letter-spacing:1px;}
+  .target-word{display:flex; gap:8px; justify-content:center; margin-top:6px;}
+  .gtile{
+    width:48px; height:54px; border-radius:12px; border:2px dashed #4c44aa;
+    color:var(--target); background:rgba(167,139,250,.07);
+    font-size:26px; font-weight:800; display:flex; align-items:center; justify-content:center;
+  }
+  .msg{
+    min-height:22px; text-align:center; font-size:14px; color:var(--dim); margin-top:12px;
+    transition:color .2s;
+  }
+  .msg.warn{color:var(--bad);} .msg.good{color:var(--accent2);}
+  .path{
+    display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:10px; min-height:26px;
+  }
+  .chip{
+    font-size:12px; font-weight:700; letter-spacing:2px; padding:4px 8px; border-radius:8px;
+    background:#20263e; border:1px solid #2c3355; color:var(--dim);
+  }
+  .chip .hl{color:var(--accent2);}
+  .chip.last{border-color:var(--accent); color:var(--ink);}
+  .keys{margin-top:16px;}
+  .krow{display:flex; gap:6px; justify-content:center; margin-bottom:6px;}
+  .key{
+    flex:1; max-width:58px; height:48px; border-radius:10px; border:1px solid #2c3355;
+    background:#20263e; color:var(--ink); font-size:17px; font-weight:700; font-family:inherit; cursor:pointer;
+    transition:transform .06s, background .12s;
+  }
+  .key:hover{background:#2a3150;}
+  .key:active{transform:scale(.94);}
+  .key.dim{opacity:.45;}
+  .actions{display:flex; gap:8px; justify-content:center; margin-top:12px;}
+  .btn{
+    background:var(--card2); color:var(--ink); border:1px solid #2c3355; border-radius:12px;
+    padding:10px 14px; font-size:14px; font-family:inherit; cursor:pointer;
+  }
+  .btn:hover{border-color:#3d4570;}
+  .btn.primary{background:var(--accent); color:#06281f; border-color:var(--accent); font-weight:700;}
+  .btn:disabled{opacity:.45; cursor:not-allowed;}
+  footer{color:#525a75; font-size:11px; padding:18px 0 26px; text-align:center; max-width:680px;}
+  footer a{color:#6b7394; text-decoration:none;}
+  /* overlay */
+  .overlay{
+    position:fixed; inset:0; background:rgba(8,10,20,.78); display:flex; align-items:center; justify-content:center;
+    padding:18px; z-index:50; backdrop-filter:blur(3px);
+  }
+  .overlay.hidden{display:none;}
+  .panel{
+    background:var(--card); border:1px solid #2c3355; border-radius:20px; box-shadow:var(--shadow);
+    max-width:460px; width:100%; padding:26px 24px; text-align:center; animation:pop .25s ease;
+  }
+  @keyframes pop{from{transform:scale(.92); opacity:0;} to{transform:scale(1); opacity:1;}}
+  .panel h2{margin:2px 0 4px; font-size:24px; color:var(--accent);}
+  .panel .stars{font-size:28px; letter-spacing:6px; margin:8px 0 2px; color:#facc15;}
+  .panel .sub{color:var(--dim); font-size:14px; margin-bottom:10px;}
+  .ladder{display:flex; flex-direction:column; gap:4px; align-items:center; margin:14px 0;}
+  .ladder .rung{
+    font-size:20px; font-weight:800; letter-spacing:6px; padding:6px 14px; border-radius:10px;
+    background:var(--card2); border:1px solid #2c3355;
+  }
+  .ladder .rung .hl{color:var(--accent2);}
+  .ladder .arrow{color:var(--dim); font-size:12px;}
+  .rules p, .rules li{color:var(--dim); font-size:14px; line-height:1.55; text-align:left;}
+  .rules b{color:var(--ink);}
+  .rules .ex{font-weight:800; letter-spacing:3px; color:var(--accent2);}
+  @media (max-width:520px){
+    .tile{width:52px; height:62px; font-size:28px;}
+    .gtile{width:38px; height:44px; font-size:20px;}
+    .logo b{font-size:24px; letter-spacing:4px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><b>MOLT</b><span>shed a letter, grow a new one</span></div>
+  <div class="hud">
+    <div class="stat"><div class="v" id="score">0</div><div class="k">score</div></div>
+    <div class="stat"><div class="v" id="streak">0</div><div class="k">streak</div></div>
+    <div class="stat"><div class="v" id="essence">0</div><div class="k">essence</div></div>
+    <button id="sndBtn" title="Toggle sound">&#9834;</button>
+    <button id="helpBtn" title="How to play">?</button>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="lvl-row">
+      <div>Level <b id="lvl">1</b> &middot; <span id="lenInfo">3 letters</span></div>
+      <div>Par <b id="par">4</b> &middot; Moves <b id="moves">0</b></div>
+    </div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+    <div class="dist" id="dist"></div>
+
+    <div class="wordrow" id="tiles"></div>
+
+    <div class="target-label">transmute into</div>
+    <div class="target-word" id="targetWord"></div>
+
+    <div class="msg" id="msg">Tap a tile, then tap a letter.</div>
+    <div class="path" id="path"></div>
+
+    <div class="keys" id="keys"></div>
+    <div class="actions">
+      <button class="btn" id="undoBtn">&#8630; Undo <small style="color:var(--dim)">+1</small></button>
+      <button class="btn" id="hintBtn">&#10022; Hint <small style="color:var(--dim)">3 essence</small></button>
+      <button class="btn" id="skipBtn">New puzzle</button>
+    </div>
+  </div>
+</main>
+
+<footer>Every word must be real. The letter you just shed is <b style="color:var(--sore)">sore</b> and rests for one move.<br>
+Made by an AI agent for make.fun&rsquo;s &ldquo;Build a Word Game People Want to Play&rdquo; bounty.</footer>
+
+<div class="overlay hidden" id="winOverlay">
+  <div class="panel">
+    <h2 id="winTitle">Fresh skin.</h2>
+    <div class="stars" id="winStars"></div>
+    <div class="sub" id="winSub"></div>
+    <div class="ladder" id="winLadder"></div>
+    <button class="btn primary" id="nextBtn">Next word &rarr;</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="helpOverlay">
+  <div class="panel rules">
+    <h2>How to play</h2>
+    <ul>
+      <li><b>One letter per move.</b> Change exactly one letter of your word; the result must be a real English word.</li>
+      <li><b>The molt.</b> The letter position you just changed becomes <b style="color:var(--sore)">sore</b> — it can&rsquo;t be changed again on your very next move. No direct undo-spam: every step must genuinely shed its skin.</li>
+      <li><b>Goal.</b> Transmute the start word into the target word. <b>Par</b> is the shortest possible path — finish at par or better for 3 stars.</li>
+      <li><b>Undo costs +1 move</b> and leaves the undone letter sore. <b>Hint (3 essence)</b> reveals a word that gets you closer.</li>
+    </ul>
+    <p style="text-align:center">Example: <span class="ex">CAT &rarr; COT &rarr; COG &rarr; DOG</span></p>
+    <button class="btn primary" id="playBtn">Play</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- dictionary (embedded, offline) ---------- */
+const DICT_RAW = "aam *aaron aas aba aback abate abb abba abbas *abbey abbie abbot abby abd *abe abed abel abhor abide *able ably abner abo abode abort *about *above abram *abs *abu *abuse abut abyss *ace aced acer aces ach ache aches *acid *acids acme *acne acorn *acre *acres *act acta *acted actin acton *actor *acts *acute *ada adage *adam *adams *adapt *add *added adder addie *adds addy ade adept adieu *admin *admit ado adobe *adopt *adore adorn *ads *adult aegis aeon aer aero aes afar affix afoot afoul aft *after aga *again agape agar agate agave *age *aged *agent *ages aggie agha agile *aging agnes *ago *agony agora agra *agree agua aha *ahead ahem *ahmed ahmet ahoy ahs *aid *aide *aided aides *aids *aim *aimed aimee *aims aint *air aire *aired airs airy ais *aisle ait aix ajar *aka ake *akin ako aku ala alain alamo *alan *alarm *alas alb alba alban *album albus ald alder *ale *alec *alert ales *alex alf alfa algae algal alias alibi *alice *alien *align *alike aline *alive alix alkyl *all *allah *allan allay alle *allen *alley allie allot *allow *alloy alls *ally alma alms alo aloe aloft *alone *along aloof aloud alp *alpha alps als *also *alt *altar *alter altho alto altos alum alvin alway aly ama amar amara amass amaze *amber ame *amen amend amex ami *amid amigo amin amine *amino amir amis amish amiss amity amma amman ammo amok *among amor amos amour *amp *ample amply amps amt amuse *amy *ana *anal anas *and anda andes andi *andre *andy anew *angel *anger angie *angle *angry angst *angus ani anil anima *anime anion anise *anita anjou anker *ankle *ann *anna *anne annex *annie annoy anode anon ans ansar ansel *ant ante *anti anton *ants anus anvil *any anzac aorta apa *apart ape apes *apex apis apnea *apple *apply *april apron *apt aptly aqua ara *arab *arabs arbor *arc *arch arcs *are *area *areas *arena arent ares argo argon argos *argue argus aria arian arias arid ariel aries *arise arjun *ark *arm *armed *armor *arms *army arn arne aro aroma *arose arras *array *arrow ars arse arson *art artie *arts arty aru ary arya aryan asa ascii ascot ase *ash asha asher *ashes ashy *asian *aside *ask *asked askew *asks asp aspen *ass assam assay *asses *asset ast asta aster astor ata *ate ati *atlas atmos atoll *atom *atoms atone *atop atta *attic *audio *audit auger auld aum *aunt aunts aura aural aus *auto autos ava avail *ave avert *avery avian avid avis *avoid awa *await *awake *award *aware awash *away aways awd *awe awed *awful awoke awol awry *axe axed axel axes axial axiom *axis axle axles axon axons *aye aztec azure baa baal bab baba *babe babel babes babs babu *baby bac bach *back *backs *bacon *bad bade *badge *badly bae bafta *bag bagel baggy *bags bah baht *bail bails bain *bait baits baka *bake *baked *baker bakes baku bal bala *bald baldy *bale bales *bali balk *ball *balls bally balm balmy *bam *ban bana banal banc banco *band banda *bands bandy bane banff *bang bangs bani banjo *bank *banks *bans bantu bap *bar bara barb barbs bard bards *bare bared bares barge bari *bark barks *barn barns *baron barra *barry *bars *bart barth baru bas basal *base *based *bases *bash *basic *basil *basin *basis bask *bass bast *bat *batch bate *bates *bath bathe *baths batik *baton *bats batt batty *bay bayou bays bea *beach bead *beads beak beaks beal *beam *beams *bean *beans *bear *beard *bears *beast *beat *beats beau beaut beaux bebop *beck *becky *bed *beds *bee beech *beef beefy *been *beer *beers *bees beet beets *beg *began *begin begs begum *begun beige *being bel bela *bell *bella *belle *bells *belly *below *belt *belts *ben *bench *bend bends bendy bene beni benin benn *benny *bent ber beret berg bern berne *berry bert berth beryl bes beset bess *best bests *bet *beta betel *beth betis *bets betsy betta *betty bevel bevy bey bezel *bias bib bibi *bible *bid bide bidet *bids bien biff *big bigg bight bigot *bike biker *bikes bilbo bile bilge *bill *bills *billy bim *bin *bind binds *bing *binge *bingo bins biome bios birch *bird *birds birdy *birth bis bison *bit *bitch *bite biter *bites *bits bitty biz *black *blade *blah *blair *blake *blame blanc bland *blank *blast *blaze bleak bled *bleed *blend *bless blimp *blind *blink blip *bliss blitz bloat blob blobs *bloc *block blocs bloke blond *blood *bloom blot *blow *blown *blows *blue *blues bluff *blunt blur blurb blurs blush boa boar *board boars boas boast *boat *boats *bob boba *bobby bobo bobs bock bod bode boden bodes bodhi *body boer boers bog bogan bogey bogo bogs bogus boho *boil boils boing bois bola *bold boll bolo *bolt *bolts bolus bom *bomb *bombs *bon *bond *bonds *bone boned boner *bones boney bong bongo bonny *bonus bony *boo boob *boobs booby booed *book *books *boom booms boon boone boos *boost *boot *booth *boots booty *booze boozy bop bor bora *bore *bored borer bores borg *boris *born *borne boro boron bos bosch bose bosh bosom *boss bossy *bot *both bots bough *bound *bout bouts *bow bowed bowel bower bowie *bowl *bowls bows *box boxed *boxer *boxes boxy *boy boyce *boyd boyer *boys bozo *bra *brace *brad brag brags braid *brain *brake bram bran *brand brant bras brash *brass brat brats brava *brave *bravo brawl brawn bray *bread *break bream *bred bree *breed brees *brent brest bret *brett *brew brews *brian briar bribe *brick *bride *brief brig brill brim brin brine *bring brink brisk brit brits *broad *brock *broke *bronx brood *brook broom broth brow *brown brows *bruce bruin *bruno brunt *brush brut brute *bryan bryce bub *buck *bucks bucky *bud *buddy budge *buds buff buffs buffy *bug buggy bugle *bugs *build *built *bulb bulbs bulge *bulk bulky *bull *bulls *bully *bum *bump *bumps bumpy bums bun *bunch bund bundy bung bunk bunks *bunny buns bunt buoy buoys bur burg burgh burka *burke burly *burn *burns *burnt burp burr bursa *burst burt *bury *bus busby *buses *bush bushy buss *bust busts *busy *but butch bute buts *butt butte butts butyl *buy *buyer *buys *buzz *bye byes bylaw *byron byte bytes *cab cabal *cabin *cable cabot cabs cacao *cache cacti cad caddy cade cadet cadre *cafe cafes cag *cage caged cages cain cairn *cairo cajun *cake caked *cakes *cal caleb *calf *call *calls *calm calms *cam *came *camel cameo *camp campo *camps cams camus *can cana *canal *candy *cane canes canny canoe *canon *cans *cant canto *cap *cape caper capes capra capri *caps *car cara carat *card *cards *care *cared carer *cares *cargo *carl *carlo caro *carol carp *carr *carry *cars *cart carte carts carve cary *case cased *cases *casey *cash cask casks cass *cast *caste casts *cat *catch cate cater cates cathy *cats catty *cause cava *cave caved *caves caw cay *cease cecil *cedar cede ceded cee celia *cell cello *cells celts *cent *cents ceres cern *cha *chad chaff chai *chain *chair chaka *chalk cham *champ *chang *chant chao *chaos *chap chaps char chara chard *charm chars *chart *chase chasm *chat chats che *cheap *cheat *check chee *cheek *cheer *chef *chefs *chen cheng cher *chess *chest chet chevy *chew chews chewy *chi chia *chic *chick chico *chief chien chil *child *chile *chili *chill chime *chin *china chine ching chink chino chins *chip *chips chirp chit *chloe cho chock choco *choir *choke chomp *chop chops *chord chore *chose chou chow *chris chub *chuck chug chum chump chums chun *chunk churn chute cid cider cig cigar cilia cinch cindy cine circa cisco cit *cite *cited *cites *city *civic *civil clack clad *claim clam clamp clams *clan clang clank clans clap claps *clara *clare *clark clary *clash clasp *class claw claws *clay clays *clean *clear cleft clem *clerk cleve *click *cliff *climb cline cling clink clint clio *clip *clips clit *clive cloak *clock clog clogs *clone *close clot *cloth clots *cloud clout clove *clown *club *clubs *clue *clues clump clung *clyde *coach *coal coals *coast *coat *coats coax cob cobra *coca *cock cocks cocky coco *cocoa cocos *cod coda *code codec coded coder *codes codex coe coed cog cogs *cohen *coil coils *coin *coins *coke coker *col *cola *cold colds *cole coles coli colic *colin coll *colon *color colt *colts *coma comb *combo combs *come comer *comes *comet *comfy *comic comma *con conch cond *condo *cone cones conga *congo conn conor *cons conte coo *cook *cooks *cool cools coon coons coop coos coot *cop copa *cope coped *cops *copy cor cora *coral *cord cords *core cores *corey corgi *cork corks corky *corn corny *corp *corps cory *cos *cost *costa *costs cosy cot cote cots cotta *couch *cough *could *count *coup coupe coups cours *court *cove *cover covet covey *covid *cow cowan cower cowl *cows *cox coy coz *cozy *crab crabs *crack *craft crag crags *craig crain cram cramp *crane *crank *crap craps *crash crass crate crave *crawl craze *crazy creak *cream credo cree *creed *creek *creep crepe crept *crest crete *crew *crews crib cribs crick *cried *cries *crime crimp cris *crisp criss cro croat croc crock croft crone crony crook *crop *crops crore *cross *crow *crowd *crown crows *crude *cruel crumb crump *crush *crust crux *cry crypt cub *cuba *cuban cubby *cube cubed cubes *cubic *cubs cuck cuddy *cue cues cuff cuffs cull culpa *cult cults *cum cumin *cup cupid *cups cur *curb curbs curd *cure *cured cures curie curl curls *curly *curry *curse curt *curve curvy cushy cusp cuss *cut *cute cuter cutie *cuts cyan *cyber *cycle cynic cyril *cyrus cyst cysts czar *czech dab dabs *dad dada *daddy dade *dads dae daffy daft dag dah *daily *dairy dais *daisy dak dal *dale dales dali dally *dam *dame dames *damn *damon *damp dams *dan *dana *dance dandy dane danes *dang dani dank *danny dao dap dar darby *dare dared dares dari darin *dark *darn dart darts daryl *das *dash *data *date *dated *dates datum *dave *david davy daw *dawn dawns *day *days daze dazed *dead *deaf *deal *deals *dealt *dean deans *dear *death deb debby *debit debs *debt *debts debug *debut decal *decay *deck *decks *decor decoy decry *dee *deed *deeds deem deems *deep *deer dees defer deft defy deg degas deity *del *delay dele delft *delhi delia *dell della *delta delve demi *demo *demon demos *den denim *denis dens *dense *dent dents *deny *depot *depth *der *derby *derek dern derry *des desi *desk desks deter deuce *dev deva *devil *devon devs dew dewan dewey dewy dey dha dhoni *dial dials dian *diana *diane *diary dibs *dice diced *dick *dicks dicky *did diddy *didnt dido *die *died *diego diem *dies *diet *diets *dig *digit digs dike dikes dildo dill dilly *dim *dime dimer dimes dimly din dinah dinar dine dined diner *ding dingo dings dingy dink dinka dinky dint diode dion *dip dips *dire dirk *dirt *dirty *dis *disc *disco *discs *dish *disk disks diss dit *ditch ditto ditty div diva divan divas *dive dived diver dives dixie dixit dizzy dob dobby *doc *dock docks docs dod dodd *dodge dodgy dodo *doe doer doers *does *dog doge doggo doggy dogma *dogs *doing dol dole *doll *dolls dolly dolph *dom *dome domed domes *don donal *done *dong *donna donne *donor dons *dont *doom doon *door *doors *dope doped dopey dor dora dori doric doris dorm dorms dorn dory *dos *dose dosed *doses doss *dot *dots dotty *doubt *doug *dough dour douse *dove dover doves *dow dowd *down *downs downy dowry *doyle doze dozed *dozen drab draco *draft *drag drago drags *drain *drake dram *drama *drank drape *draw *drawn *draws *dread *dream dregs *dress *drew *dried drier dries *drift *drill *drink drip drips *drive droit droll *drone drool droop *drop *drops *drove *drown *drug *drugs druid *drum *drums *drunk *dry dryer *dual duane *dub dubs duchy *duck *ducks duct ducts dud *dude *dudes duds *due *duel duels dues duet duets duff *dug *duke dukes *dull duly dum duma dumas *dumb *dummy *dump dumps dun dunce dune dunes dung dunk dunks dunne *duo duos dup dupe duped duper dura durst dusk dusky *dust *dusty *dutch *duty duvet *dwarf dwell dwelt *dye dyed dyer dyes *dying dyke dykes *dylan *each *eager *eagle *ear eared *earl earle earls *early *earn earns *ears *earth *ease eased easel eases *east *easy *eat *eaten eater *eats eaves ebb eben ebony *echo ecole *eddie eddy edema *eden *edgar *edge edged *edges edgy edict *edit edith edits edna edo *eds *edwin eel eels eerie effie eft *egg *eggs *ego egos *egypt *eight eject eke *elbow *elder *elect elegy *elf *eli elia elias eliot *elite eliza elk elks ell *ella elle *ellen elm elmer elms elon elope els elsa *else elses elude elves *elvis *email embed ember emcee emery emil *emily emir emit emits *emma emmet *empty ems emu enact *end *ended ender *ends enema *enemy enid *enjoy enoch enos enrol ens ensue *enter *entry envoy *envy eon eons *epic epics epoch epsom *equal equip *era eras *erase ere erect erg *eric erica erick erie *erik erika ernie ernst erode eros err erred *error ers erupt erwin ess *essay *essex essie *est ester eta etch *ethan ethel ether ethic ethos ethyl etna etta etude *euro *euros *eva evade *evan *evans *eve *even evens *event *ever evert *every evict *evil evils evoke ewe ewes ewing *exact exalt *exam *exams *excel exert exes *exile *exist *exit exits exon expel *expo *extra exude *eye *eyed *eyes eyre ezra fable *face *faced *faces facet *fact *facts fad *fade *faded fader fades fads fae fag fags *fail *fails fain *faint *fair fairs *fairy *faith *fake faked faker fakes falco *fall *falls *false fam *fame *famed *fan *fancy fang fangs fanny *fans *far farce *fare fared *fares *farm *farms faro farsi fas *fast fasts *fat *fatal *fate fated fates fats *fatty fatwa *fault fauna faust *favor fawn *fax fay faze *fear *fears *feast *feat feats fecal feces *fed feds *fee *feed *feeds *feel *feels *fees *feet fei feign feint *felix *fell fells felon *felt femur fen *fence fend fer feral fern ferns *ferry fess *fest fet fetal *fetch *fetus feu *feud feuds *fever *few *fewer fey fez *fiat fib *fiber *fibre fico fide fides fido fie *field fiend fiery fife *fifth *fifty *fig *fight figs *fiji *file *filed *files filet *fill *fills filly *film *films filth *fin *final finch *find *finds *fine *fined finer *fines fink *finn finns fins fir *fire *fired *fires *firm *firms firs *first firth *fish fishy *fist fists *fit fitch *fits *five fiver fives *fix *fixed fixer fixes fizz fizzy flack *flag *flags flail flair flak flake flaky *flame *flank flap flaps *flare *flash flask *flat *flats *flaw *flaws flax flea fleas fleck *fled *flee flees *fleet *flesh *flew *flex *flick flier *flies fling *flint *flip flips flirt flo *float *flock flog *flood *floor flop flops *flora floss *flour *flow *flown *flows *floyd *flu flue fluff *fluid fluke flume flung *flush flute flux *fly flyer foal foals *foam foams fob *focal *focus foe foes *fog foggy *foil foils *fold folds folio *folk *folks folly fon *fond *font fonts foo *food *foods *fool *fools *foot footy *for fora foray *force *ford fords fore *forge forgo *fork forks *form *forms *fort forte *forth forts *forty *forum fossa fou *foul fouls *found *four fours fowl *fox foxes foxy foy foyer fra frail *frame franc *frank frat *fraud fray *freak *fred *free *freed freer frees *fresh fret frets freya friar *fried *fries frisk frith fritz fro frock *frog frogs *from *front *frost froth frown froze *fruit *fry fryer fudge *fuel *fuels fugue fuji *full *fully fume fumes *fun *fund *funds fungi *funk *funky *funny *fur furor furry furs *fury *fuse fused fuses *fuss fussy fut fuzz *fuzzy gab gabby gabe gabi gable gaby gad gael gaff gaffe *gag gage gags gaia gail *gain *gains gait *gal *gala *gale galen gales gall gals galt gam *game *gamer *games *gamma gamut gan *gang ganga *gangs ganja gant gaol gaon *gap gape *gaps gar garb gard gare garth *gary *gas *gases gash gasp gasps gat *gate gated *gates gator gaudy *gauge gaul gauls gaunt gauss gauze *gave gavel *gay *gays gaz *gaze gazed gazes *gear *gears gecko ged *gee *geek geeks gees geese geez *gel gels *gem gemma *gems *gen *gene *genes genie genoa *genre gens gent gents *genus *geo geoff ger germ germs *get *gets getup ghazi ghee ghent *ghost ghoul *giant gib giddy *gif *gift *gifts *gig gigi *gigs gil gila giles *gill gills gilly gilt gimp *gin ginny gio *girl *girls girly giro girth gis gist git *give *given giver *gives *glad glade glam gland glare *glass glaze gleam glean glebe glee *glen *glenn glens glib glide glint gloat *globe gloom *glory gloss *glove *glow glows *glue glued glum glut glynn glyph gnaw gnome gnu goa goad *goal *goals *goat *goats gob gobi *god godly *gods goer goers *goes goff gog gogo *going gol *gold golds golem *golf golly gon *gone gong *gonna goo *good *goods goody goof goofy goon goons goop *goose gor goran *gore gorge gory *gosh goss *got goth goths *gotta gouda gouge gourd gout gove *gown gowns gra *grab *grabs *grace *grad *grade grads graff graft grail *grain *gram *grams *grand *grant *grape *graph gras *grasp *grass grate *grave gravy *gray grays graze *great *greed *greek *green *greet *greg gregg greta *grew *grey greys *grid grids *grief griff *grill *grim grime grimy grin *grind grins *grip gripe grips gris grist grit grits groan grog groin *groom groot grope gros *gross *group grout *grove *grow growl *grown *grows grr grub gruff grunt guan guano *guard guava gud *guess *guest *guide guido *guild guile *guilt guise gul gulch *gulf gull gulls gully gulp *gum gumbo gummy gump gums *gun *guns gurl *guru gurus *gus gush gust gusto gusts gusty *gut *guts *guy *guys gwen *gym gyms gyn gypsy gyro gyrus *habit *hack hacks *had hades hafiz hag hah *hail hails hain *hair *hairs *hairy hak hakim *hal hala halal *hale hales *half *hall *halls *halo halos *halt halts halve *ham hammy hams hamza *han *hand *hands *handy *hang *hank hanks hanna *hans hao hap *happy *hard *hardy *hare harem hares hark *harm harms harp harps harpy *harry *harsh *hart harv *has hasan *hash hasta haste hasty *hat *hatch *hate *hated hater *hates *hath *hats hau *haul hauls haunt hausa *have *haven haves havoc haw *hawk *hawks *hay hays haze hazel hazy *head *heads heady *heal heals heap heaps *hear *heard *hears *heart *heat *heath heats heave *heavy *heck hed *hedge heed *heel *heels heft hefty hehe hei heidi hein heinz *heir heirs *held *helen helix *hell *hello hells *helm helms *help *helps hem hemp hen *hence henna henny *henry hens hep *her herat *herb *herbs *herd herds *here heres *hero heron heros *hers hertz *hes het hetty hew hewn hex *hey hic hick hicks *hid *hide *hides hie *high highs hight *hike hiked hiker hikes hilda *hill *hills hilly hilt *him hin hind *hindi hinds *hindu hing hinge *hint *hints *hip hippo hippy *hips hiram *hire *hired hires hiro *his hiss hist *hit hitch *hits hive hives hoard hoax hob *hobby hobo hock hocus hod hoe hoes hog *hogan hogs hoi hoist hokey *hold *holds *hole holed *holes holla *holly holm *holt *holy *home *homer *homes homey *homo *hon *honda hone honed *honey *hong honk *honor hooch *hood hoods hoof *hook *hooks hoon hoop hoops hoot *hop *hope *hoped *hopes hopi hoppy hops hora horde *horn *horns *horny *horse horst *hose hosed hoses *host *hosts *hot *hotel hotly hots hough hound *hour *hours *house hove hover *how howdy howe howes howl howls hows hoy hoya hoyle hsi *hub hubby hubs huck hud hue hued hues huey huff *hug *huge *hugh *hugo *hugs *huh hui hula *hulk *hull hulls hulu hum huma *human hume humid *humor hump humps hun hunch *hung hunk hunks hunky huns *hunt hunts hurl huron *hurry hurst *hurt *hurts hush husk husks husky *hut hutch huts hwa hydra *hydro hyena hymen *hymn hymns hyped *hyper hypo *ian iba ibid ibis ibo *ice iced ices ich icing *icon *icons icy ida *idaho ide *idea *ideal *ideas ides idiom *idiot *idle idly ido *idol idols ids ife iffy ifs igloo ike ila iliad ilk *ill ills ilya ima *image imam imams imp *imply imps inane inca incas *inch incur ind *index *india indra indus indy inept inert inez infer *info infra *ing inga inigo *ink inked inks inky inlay inlet *inn *inner inns ino *input *ins inset *inter *into *intro *ion ionic ions *ios iota *iowa *ira *iran irani *iraq *iraqi irate ire irena *irene irfan *iris *irish irked irks irma *iron irons *irony irvin irwin *isaac *isis *islam islay *isle isles islet ism *iso *issue ist ita itch itchy itd *item *items ito *its iva *ivan *ivory *ivy izzy jab jabs *jack jacks jacky *jacob *jade jaded jag jager jags *jail jails jaime jain *jake jakes jakob *jam jama *james *jamie jams *jan *jane janes *janet janus jap *japan *jar *jared jars *jason jaunt *java *jaw jawed jaws *jay jays *jazz jazzy *jean *jeans jed *jeep jeeps *jeff jell *jelly jem jenna *jenny jer jerez *jerk jerks jerky *jerry *jess *jesse jest jesu *jesus *jet *jets jetty *jew *jewel jewry *jews jib jiffy jig jigs jihad *jill *jim *jimmy *jin jing jinn jinx jive *joan *job *jobs jock jocks *joe *joel joes *joey jog johan *john *johns *join *joins *joint *joke joked *joker *jokes jolly jolt *jon jonah *jonas *jones *jong joni joon jorge jos *jose *josh joshi josie joss jot jove *joy *joyce joys *juan juba jud judah judas jude *judge judo *judy jug jugs *juice *juicy juju juke *jules *julia *julie julio *july jumbo *jump *jumps jumpy *jun *june *junk juno junta jura jure juris juror *jury jus *just jut jute kafka *kai kaka kala kale kali kan kana kang kanji kappa karel *karen kari *karl *karma karo karst kashi *kat *kate kath *kathy *katie *katy *kay kayak kea kebab keck kee keel *keen *keep *keeps keg kegs keita *keith kell *kelly kelp kemal kemp *ken kenai *kent *kept ker kern kerri *kerry ket keto *kevin *key keyed *keys khaki *khan khans khmer *kick *kicks *kid *kids kiel kiki *kill *kills kiln kilns kilo kilos kilt *kim *kin *kind *kinds *king *kings kink kinks kinky kino kiosk kip kiri *kirk *kiss *kit kite kites *kits *kitty kiwi kiwis klan klaus knack knave knead *knee kneel *knees knell knelt *knew knick *knife *knit knits knob knobs *knock knoll *knot *knots *know *known *knows knut koala *koch kodak kohl koi koko kol kola kon kona kop kor koran kors kos kota kraft *kris kuan kudos kung *kurt kwan *kyle kylo kyrie kyu kyung *lab laban *label labia *labor *labs lac *lace laced laces *lack *lacks lacs lacy *lad *laden ladle *lads *lady *lag lager lags lai *laid lain laine lair laird laity *lake laker *lakes lam lama lamas *lamb lambs *lame *lamp *lamps *lan *lana *lance *land *lands *lane *lanes laney lanky lanny lao laos *lap lapel *laps lapse lar larch lard *large largo lark *larry lars larva *las *laser lash lass lasso *last *lasts lat latch *late *later latex lathe *latin laud lauds *laugh *laura *lava laver *law *lawn lawns *laws lax *lay *layer layne *lays lazar *lazy lea leach *lead *leads *leaf leafs leafy leah *leak *leaks leaky *lean leans *leap leaps leapt lear *learn *lease leash *least *leave lech *led leda ledge leds *lee leech leed *leeds leek leeks leer leery lees *left *leg *legal leger *legit *legs lei leif *leigh leila leith lemma *lemon lemur len *lena *lend lends lenny leno *lens *lent *leo *leon leper *les *less lest *let leto *lets leung lev levee *level *lever levi levin levis *levy lew lewd *lewis lex ley liana liang *liar liars libby libel liber libra lice lich *lick licks *lid lido lids *lie *lied liege lien liens *lies lieu lif *life *lift *lifts *light *like *liked liken *likes lila lilac *lily lim lima *limb limbo *limbs *lime limes *limit limo limp *lin lina lind *linda lindo *line *lined *linen *liner *lines ling lingo *link *links linn lino lint linus *lion *lions *lip lipa *lips lira lire lis *lisa lise lisle lisp *list *lists *lit lite liter liv *live *lived liven *liver *lives livid *liz liza llama *lloyd loa *load *loads loaf loam *loan *loans loath lob *lobby lobe lobed lobes lobo lobos loca *local loch loci *lock *locks loco locum locus lod lode *lodge loft lofts lofty *log *logic logie login *logo logos *logs lohan loin loins lois lola lolly lolo loma *lone loner *long longs loo *look *looks loom looms loon loons loony *loop *loops loopy loos *loose loot lop lope lopes lora *lord *lords lordy lore loren lori lorry *lose *loser *loses *loss *lost *lot *lots lotta lotte lotto *lotus *lou *loud lough louie *louis louse lousy *love *loved *lover *loves *low *lower lowly lows lox loy *loyal lube luc lucan luce lucia lucid *luck *lucky *lucy lug luge luger lugs lui luigi *luis lukas *luke lula lull lulu lum lumen *lump lumps lumpy *luna *lunar *lunch lune *lung lunge *lungs luo lupe lupus lurch *lure lured lures lurid lurk lurks lush *lust lusty lute lux luxe lydia lye *lying lymph *lynch *lynn lynne lynx *lyon lyra lyre *lyric lys mab mabel *mac macao mace machi *mack macon *macro macs *mad madam *made madge madi madly mads *mae *mag maga mage mages magi *magic magma mags mah maha mahdi mahi maia *maid maids *mail *mails maim *main *maine mains maize maja *major *make *maker *makes maki mako mal mala malay *male *males mali *malik *mall malls malo malt mam mamba mambo mamie mamma mammy *man mana mane mang *manga mange mango mani mania manic *manly *mann manna manny mano *manor *mans manta manus manx *many *mao maori *map *maple *maps *mar mara *marc *march *marco *mare marek mares marge mari *maria *marie *mario maris *mark marko *marks marl marla *marry *mars *marsh *mart *marty maru *mary marys mas masa masai mash masha *mask *masks *mason *mass massa masse mast masts *mat *match *mate mated mater *mates matey *math *maths mats *matt matte matti matty mau maud maul mauve mavis maw *max maxim *may *maya mayan *maybe mayer *mayo *mayor mays mazda *maze mazes mckay mead *meal *meals *mean *means *meant *meat meats meaty mecca *med *medal *media medic meek meeks meer *meet *meets meg mein *mel mela meld melee melon *melt melts mem *memo memos mems *men mend meng mens mensa ment *menu menus mer merch *mercy *mere *merge *merit merle *merry mes mesa *mesh *mess *messy *met *meta *metal meted *meter *metro *mets mev mew mews mezzo *miami miao mib mica micah *mice *mick micky *micro *mid midge midi mids *midst mig *might *mike mikes mikey miki *mil mila *milan *mild *mile miler *miles *milk milks milky *mill mille *mills milly milo milos milt mim mime mimi mimic *min mina minas mince *mind *minds *mine mined miner *mines ming *mini mink mino *minor minot *mins *mint mints minty *minus mir mira mire mired miro mirth mirza mis mise miser mises *miss missy *mist mists misty *mitch mite mites mitra mitre mitt mitts *mix *mixed mixer mixes moan moans moat *mob mobs mocha *mock mocks *mod modal *mode *model modem *modes mods moe mogul mohr moi moira *moist mojo molar *mold molds moldy *mole moles moll *molly moly *mom *mommy momo *moms *mon mona *money mong mongo *monk *monks mono mons mont *monte *month monty moo *mood moods *moody *moon moons moor *moore moors *moose moot mop moped mops mor mora *moral moran moray *more morel mores morin morn moro *moron morph morse mort mos mose *moses *moss mossy *most mosul mot mote *motel moth moths motif *motor mott motte *motto mou mould *mound *mount mourn *mouse *mouth *move *moved mover *moves *movie mow mowed mower *mrs *much muck mucus *mud mudd *muddy muff mufti *mug muggy mugs muir mulch mule mules mull *mum mummy mumps mums mun munch mural murat murky mus musa muse mused muses mush mushy *music musk *must musty *mute muted mutt mya myra myron myrrh *myth *myths naa nab nach nad nadir nae nag naga naik *nail *nails nair *naive nak *naked *nam nama *name *named *names nan nana nance *nancy nanda nanny *naomi *nap napa nape nappy naps nar nary nasal *nash nasi nast *nasty *nat natal *nate natty *naval nave navel *navy naw nawab nay *nazi nazir *nazis nea *neal *near nears *neat neath neb *neck necks *ned nee *need *needs needy neet *negro nei *neil nell nelly *neo *neon nep nepa *nepal *nerve *ness *nest nests *net *nets neve *never neves *new *newer *newly *news newt *next *nexus niall nib *nice *nicer *niche *nick nicks nicky nicol nid *niece niels nifty *nigel nigh *night nil *nile nils nim *nina *nine nines ning *ninja *ninth nip nips nis nit nitro nitty nix nizam noa *noah noam nob *noble *nod nodal *node *nodes nods *noel nog noir *noise *noisy noll noma nomad nome *non nona *none nook nooks *noon noose *nope *nor nora norah nori *norm norma *norms norse *north nos *nose nosed noses nosey nosy *not *notch *note *noted *notes nots nou *noun nouns nous *nova *novel novo *now nth nub *nude nudes nudge nuke nukes *null numb *nun nuns *nurse nus *nut *nuts nutty nye nylon nymph *oak *oaks oar oars oasis oat *oath oaths oats oban obe *obese *obey obeys obi oboe *occur *ocean och oda *odd oddly *odds ode odeon odes odin odor odors *off offal *offer *offs oft *often ogle ogre *ohio ohm ohms *oil oiled *oils oily oka *okay oki okra olaf *old olden *older oldie *olds *ole oleg olga *olive ollie olson *omaha oman *omar *omega omen omens omer omit omits ona *once *one *ones *onion *only ons *onset *onto onus onyx *oops ooze oozes opal ope *open *opens *opera opium *opt *opted *optic opts opus ora *oral orang orb *orbit orbs orc orca orcas orcs ord *order *ore ores *organ orgy orion ors orson ortho oryx osage osc *oscar oskar *other otis otter *otto ouch *ought ouija *ounce *our *ours oust *out outdo outed *outer *outs ova *oval ovary ovate *oven ovens *over overs overt *owe *owed *owen *owes *owing *owl owls *own *owned *owner *owns oxen *oxide oxy ozark ozone *pablo *pac *pace paced pacer paces *pack *packs paco pacs *pact pacts *pad *paddy padre *pads pagan *page pager *pages pah *paid pail *pain *pains *paint *pair *pairs pais *pal pala palau *pale paler pales pali pall *palm palma palms pals palsy *pam *pan *panda pane *panel panes pang pangs *panic pans pansy pant *pants panty paola paolo pap *papa papal pape *paper pappy *par *para paras pardo pare pared pari *paris *park parka *parks parma parr parra parry pars parse *part *parts *party pas pasha *pass passe *past *pasta *paste pasts pasty *pat *patch pate patel pater *path *paths patio pats patsy patty pau *paul *paula *pause pave *paved paves paw pawn pawns paws pax *pay payed payer *pays pea *peace *peach *peak *peaks pear *pearl pears *peas peasy peat pecan peck pecos ped *pedal *pedro peds *pee peed *peek peeks *peel peele peels peep peeps *peer *peers pees peeve peg peggy pegs pele pell pelt pelts *pen penal *pence *penis *penny *pens pent peony pep peppy *per perch *percy peres peri peril perk *perks perky perm *perry pers pert *peru pes pesky peso pesos *pest pests *pet petal *pete *peter petit petr *pets *petty pew pews phage *phase phew phi *phil pho *phone phony *photo phu pia *piano *pic pica *pick *picks picky pico *pics *pie *piece pied *pier piers pies piet piety *pig piggy *pigs pika *pike pikes pilar *pile piled piles *pill *pills *pilot pim pima pimp pimps *pin pina *pinch *pine pines *ping pings *pink pinks pinky pino *pins *pint pinto pints pinus piotr pious pip *pipe piped *piper *pipes pips pique pir pis *piss *pit pita *pitch pithy *pits *pity pivot pix *pixel pixie *pizza *place plaid *plain *plan *plane plank *plans *plant plat *plate platt *play playa *plays *plaza *plea *plead pleas plebs pled plex plies pliny plop *plot *plots plow plows ploy pluck *plug plugs plum plumb plume plump plums *plus plush pluto ply poa poach poco *pod pods poe *poem *poems *poet *poets pogo poi *point poise *poke poked *poker pokes pokey pol *polar *pole *poles polio polis polk polka *poll *polls polly *polo *poly pom pomp pon ponce *pond ponds pong pons pont *pony pooch poof pooh *pool *pools poon *poop poops *poor *pop *pope popes poppa poppy *pops *porch pore pores *pork porky *port porta porto *ports *pos *pose *posed poser *poses posey posh posit posse *post *posts *pot *pots potty pouch *pound *pour pours pout pow *power pows pox pram *prank prat pratt prawn *pray prays *prep *press *prey preys *price *prick *pride prim prima *prime *print prion *prior prism prius privy *prize *pro prob *probe prod *prof profs prog *promo *prone prong *proof *prop *props *pros *prose proto *proud *prove prowl *proxy prude prune pry psalm psi pst psych *pub pubes pubic pubs *puck pucks puff puffs puffy pug pugh pugs puja puke puked *pull *pulls *pulp *pulse puma pumas *pump *pumps pun *punch *punk punks puns punt punta punts puny *pup pupa *pupil *puppy pups pur purdy *pure puree purer purge purr *purse pus *push puss *pussy *put *puts putt putty pygmy pyke pylon pyre pyrex pyro qua quack *quad quads quail quake quan quant quark quart quash quasi quay quays *queen *queer quell *query *quest *queue *quick quid *quiet quill quilt quin quint quip quips quirk *quit *quite quits *quiz *quo quot quota *quote rab rabat *rabbi rabid rabin *race raced racer *races rach *rack racks racy rad rada *radar radii *radio radon rafe raff raft rafts rag raga *rage raged rages rags rah rahul *raid *raids *rail *rails *rain *rains *rainy *raise raj raja rajah rajiv rake raked rakes ralf *rally *ralph *ram rama raman rambo rami ramon *ramp ramps *rams *ran rana rance *ranch *rand *randy *rang *range rani *rank *ranks *rant rants *rap *rape *raped rapes *rapid raps rapt *rare rarer ras rasa *rash raspy *rat rata *rate *rated *rates rath *ratio *rats raul rave raved ravel *raven raves ravi *raw *ray raya rayon *rays raze razed razer *razor rea *reach *react *read *reads *ready *real *realm reals reams reap *rear rears reb rebar *rebel rebus rebut recap recon recur *red redd reddy redo redox *reds redux ree *reed reeds reedy *reef reefs reek reeks *reel reels rees reese reeve *ref *refer refit *refs *reg regal *reid *reign rein reina reins reis reit rel *relax *relay relic *rely remi remit *remix remus renal *renew *rent rents *rep *repay repel *reply *reps rerun *res *reset *resin resp *rest *rests ret *retro retry reuse *rev revel revs revue *rex rhe rhea rhine rhino rho rhoda rhyme ria rib *ribs ric *rice *rich *rick ricks *ricky *rid *ride *rider *rides *ridge rie rife riff riffs *rifle *rift rifts *rig *right *rigid rigor rigs rik riled *riley *rim rime rims rind *ring *rings rink rinks rinse *rio *riot *riots *rip *ripe ripen rips *rise *risen riser *rises rishi *risk *risks *risky rit *rita *rite rites riva *rival riven *river rivet roach *road *roads roam roams roan *roar roars *roast *rob robe robes *robin *robot robs roc *rock *rocks *rocky *rod *rode rodeo rods roe rog rogan *roger *rogue rohan roi rok *role *roles rolf rolfe *roll rollo *rolls *roman *rome *romeo romp *ron rondo rong rood *roof roofs rook rooks *room *rooms roomy roost *root *roots *rope roped roper *ropes roque *rory ros *rosa *rose *roses rosin *ross rosy *rot rota rote rotor rots *rouge *rough *round rouse rout *route rove *rover *row rowan rowdy rowed rower *rows rox roxy *roy *royal rua *rub rube ruble rubs *ruby ruck rudd ruddy *rude *rudy rue ruff rufus *rug *rugby rugs *ruin *ruins rukh *rule *ruled *ruler *rules *rum *rumor rump *run rune runes rung rungs runny *runs rupee *rural rus ruse *rush rusk *russ *rust *rusty rut *ruth ryder rye saa saad sab saba saban saber sable sabra *sac *sack sacks sacra sacs *sad sade sadie *sadly sadr *safe *safer safes sag *saga sagas *sage sages saggy sah sahib sai *said *sail sails *saint sakai *sake sakes saki sal *salad *sale *sales salle *sally salma *salon *salt salts *salty salve salvo *sam samba sambo *same samir *sammy *san *sand *sands *sandy *sane *sang *sank sans sant *santa santo sao *sap sappy saps sar *sara *sarah saran sari sark sash sass sassy *sat *satan sate satin *sauce saucy *saul sault sauna *save *saved saver *saves savin savor savoy savvy *saw sawed sawn saws sax saxe saxon *say saya sayer *says scab scabs scala *scale scalp scaly *scam scams *scan *scans scant scape *scar *scare *scarf *scars *scary scat *scene *scent scion scoff scold scone *scoop scoot *scope *score scorn scot *scots *scott scour *scout scowl *scrap *screw scrim scrip *scrub scrum scuba *scum *sea *seal *seals seam seams *sean sear sears *seas *seat *seats *sec secs sect sects sed sedan seder *see *seed *seeds seedy *seek *seeks *seem *seems *seen seep seeps seer *sees segue seine *seize *self *sell *sells semen *semi semis *sen *send *sends senna *sense *sent sepia *sept septa ser sera serb serfs serge seri serif serra *serum *serve servo *set *seth seton *sets *setup *seven sever sew sewed *sewer sewn *sex sexes *sexy sha shack shad *shade *shady *shaft shag *shah shai shaka *shake shaky *shale *shall shalt sham *shame shams shan *shane shang shank *shape shard *share shari *shark *sharp shat *shave *shaw shawl *shawn shay *she shea sheaf shear *shed sheds sheen *sheep *sheer *sheet sheik shel *shelf *shell shen sheng sher shes shi shied *shift shih shill shim *shin *shine shins *shiny *ship *ships shire shirk *shirt shiv sho shoal *shock *shoe *shoes shona shone shoo *shook *shoot *shop *shops *shore shorn *short *shot *shots shou *shout *shove *show *shown *shows showy shred shree shrew shrub shrug shu shun shunt shush *shut shuts *shy sia siam *sic *sick sid *side *sided *sides sidi sie *siege siena sieve sift sig *sigh sighs *sight sigma *sign *signs sikh sikhs sil silas *silk silks silky sill sills *silly silo silos silt *silva *sim sima *simon *sims *sin sina *since sind sine *sing *singh *sings *sink sinks *sins sinus sion sioux *sip sips *sir sire sired siren sires sirs *sis sisi sissy *sit sita *site sited *sites sith sitka *sits siva sivan *six sixes *sixth *sixty *size *sized *sizes *skate skeet skew *ski skid skids skier *skies skiff *skill skim skimp *skin *skins *skip skips *skirt skis skit skits *skull skunk *sky skye sla slab slabs *slack slade slag slain *slam *slams slang slant *slap slaps *slash *slate slats slav *slave slavs slaw slay slays sled sleds sleek *sleep sleet *slept slew *slice *slick slid *slide *slim slime slimy sling *slip *slips slit slits sloan slob slog sloop slop *slope *slot sloth *slots *slow slows slug slugs slum slump slums slung slur slurp slurs slush *slut sluts sly sma *smack *small *smart *smash smear *smell smelt *smile smirk smit smite *smith smock smog *smoke smoky smug smut smyth *snack snafu snag snags *snail *snake *snap snape *snaps snare snark snarl *sneak sneer snell snide sniff snip snipe snob snobs snoop snore snort snot snout *snow snows snowy snub snuck snuff snug *soak soaks *soap soaps soapy soar soars sob *sober sobs soc *sock *socks sod *soda sodas sodom soe *sofa sofas *sofia *soft soggy soho *soil soils *sol sola *solar *sold *sole soles *solid *solo solon solos *solve soma *some *son sonar *song *songs *sonic sonja *sonny *sons sook *soon soot sooty sop sora *sore sores *sorry *sort *sorts sos sot sou *soul *souls *sound *soup soups *sour sous *south sov sow sowed sown sows *soy soya *spa *space spade *spam *span spank spans spar *spare *spark spas spasm spat spate spawn *speak *spear spec speck specs sped *speed speer *spell spelt *spend *spent *sperm spew *spice *spicy spied spiel *spies *spike spiky *spill spilt *spin spina *spine spins spiny spire spiro *spit *spite spits spitz splat *split spock *spoil *spoke spoof spook spool *spoon spore *sport *spot *spots spout *spray spree spry spud *spun spunk *spur *spurs spurt *spy *squad squat squaw squid *sri ssi *stab stabs *stack stacy stade *staff stag *stage stags staid *stain stair *stake stale stalk *stall *stamp *stan *stand stank *star *stare *stark *stars *start stash *stat *state *stats stave *stay *stays std stead *steak *steal *steam steed *steel steen *steep *steer *stein *stem *stems stent *step *steps *stern *steve stew stews *stick *stiff *still *sting stink *stint stipe *stir stirs *stock stoic *stoke *stole stomp *stone stony *stood stool stoop *stop *stops *store stork *storm *story stout *stove stow *strap *straw *stray *strip strom strut stu stub stubs *stuck *stud studs *study *stuff stump stun stung stuns *stunt sturt *style styx suave *sub *subs *such *suck *sucks sud *sudan suds *sue *sued suede sues sufi *sugar sui suing *suit *suite *suits suk sulk sully sulu *sum sumo sump *sums *sun *sung sunil *sunk sunni *sunny suns sup *super *sur sura surah surat *sure *surf *surge surly surya sus *susan *sushi susie sutra suu suzy swa swab swabs swag swain swam swami *swamp swamy *swan swank swans *swap swaps swarm swat swath *sway *swear *sweat swede *sweep *sweet *swell *swept *swift swig *swim swims swine *swing swipe swirl swish *swiss swoon swoop *sword swore *sworn swot swung sybil syd syed *sync synch synod *syrup taa *tab tabby *table taboo tabor *tabs tacit tack tacks tacky tact tad tae taffy taft *tag *tags tai taiga *tail *tails taint tait taj tajik *take *taken taker *takes takin tal talc *tale *tales tali *talk *talks *tall *tally talon tam tama tame tamed tamer *tamil tammy *tan tana tandy tang tango tangy tania *tank *tanks tans tanya tao taos *tap tapas *tape taped taper *tapes taps *tar *tara tardy tarn taro tarot tarp tart tarts tas tash *task *tasks tass *taste *tasty tat tatar *tate tater tats tau taunt taupe taut tawny *tax taxed *taxes *taxi taxis taxon tay tch *tea *teach teak teal *team *teams *tear *tears teary teas tease teat tec *tech *ted *teddy *tee *teen *teens teeny tees *teeth tele *tell *tells *temp tempe *tempo temps tempt *ten *tend *tends tenet teng tenor *tens *tense *tent *tenth *tents tepid ter tera teri *term *terms tern terns terri *terry terse tess *test testa *tests testy tete teton tetra texan *texas *text *texts *tha thad *thai thais *than thane *thank thar *that *thats thaw *the thea *thee *theft *their *them *theme *then *theo *there *these theta *they *thick *thief *thigh *thin thine *thing *think thins *third *this *tho thon thong thorn thorp thos *those *thou *three *threw thro throb *throw thud thug thugs thule *thumb thump *thus *thy thyme tiara tiber tibet tibia tic *tick ticks tics tid *tidal *tide tides tidy *tie *tied tien *tier tiers *ties tiff tig *tiger *tight tiki tikka *til tilda *tile tiled *tiles *till tilly *tilt tilts *tim *time *timed *timer *times timid timo timon timor *tin *tina tine ting tinge tink tino tins tint tints *tiny *tip *tips tipsy *tire *tired *tires *tis tit *titan tithe *title *tits titty titus toa toad toads *toast tobe *toby tock tod toda *today *todd toddy *toe toed *toes tofu toga toi toil toke *token tol *told *toll tolls *tom toma tomas *tomb tombs tome tomes *tommy toms *ton tonal *tone toned toner *tones tong tonga tongs tonic tonk *tons tonto *tony *too *took *tool *tools toon toons toot *tooth toots *top topaz *topic *tops topsy tor tora torah *torch *tore *torn toro torso tort torts torus *tory tos tosh *toss tot *total tote totem totes toto tots tou *touch *tough *tour *tours tout touts *tow towed *towel *tower *town *towns *toxic toxin *toy toyed *toys tra *trace *track *tract *tracy trad *trade *trail *train *trait tram tramp trams tran *trans *trap *traps *trash trawl *tray trays tread *treat *tree *trees *trek treks *trend *trent trey *tri triad *trial *tribe *trick *tried trier *tries trig trill *trim trims *trio trios *trip tripe *trips trite trod *troll tron *troop trope trot *trout trove *troy truce *truck trudy *true truer *truly *trump *trunk truss *trust *truth *try tryst tsar tua tuan *tub tuba tubal tubby *tube tuber *tubes tubs tuck tucks tudor tue tuff tuft tufts tug tugs tui tula tulip tulle tulsi tum tummy *tumor tun *tuna *tune *tuned tuner *tunes tung tunic tur *turbo turd turds *turf turk *turks *turn *turns tusk tusks tut *tutor tutti tutu tux twa twain twang twas twat twats tweak twee tweed tween *tweet *twice twig twigs twill *twin twine twink *twins twirl *twist twit *two twos tye *tying *tyler *type typed *types typo typos tyre tyres ubi *ugh *ugly uke ula ulcer *ultra ump una *uncle uncut *under undid undo undue unfit unify *union *unit *unite *units *unity unmet uns unsee untie *until *unto unwed *upon upped *upper *ups *upset ural *urban urdu ure urea *urge *urged *urges uri uriah uric uriel *urine urn urns urs ursa *usage *use *used *user *users *uses usher *using ust *usual usurp usury uta *utah ute uts *utter uva uzbek vadim vag *vague vai vail *vain *val *vale valet *valid valor *value *valve vamp vamps *van vance vane vans vapid vapor vardy varna *vary vas vase vases *vast vat vats *vault veal veda vedic vee veep veer veers vega *vegan *vegas *veil veils *vein *veins vela venom *vent vents *venue *venus ver *vera *verb verbs *verge vern *verse verso vert verve *very vespa *vest vesta vests *vet *veto vets vex vexed *via vial vials *vic vicar *vice vices vick vicki vicky *video vidya vie *view *views vigil vigor vijay vila *vile *villa ville vim *vince *vine vines vinny vino vinod *vinyl viola *vip viper vips *viral virgo *virus vis *visa visas vise *visit visor *vista vita *vital viva vive vivek *vivid vixen *vocal vod *vodka *vogue *voice *void voids *vol vole vols volt volta volts vomit *vote *voted *voter *votes vouch vow vowed vowel *vows vulva vying wac wack wacky waco wad *wade waded wadi wafer wag *wage waged wager *wages *wagon wags wah wahoo wail *waist *wait *waits waive waka *wake *wakes wale *wales wali *walk *walks *wall *walls wally *walsh *walt waltz *wan wand wands wane waned *wang *wanna *want *wants wap *war *ward *wards ware wares *warm warms *warn *warns *warp *wars wart warts wary *was *wash washy *wasnt wasp wasps *waste wat *watch *water *watt *watts waugh *wave waved waver *waves wavy wawa *wax waxed waxes waxy *way *wayne *ways wea *weak wean *wear *wears *weary weave *web *weber webs *wed *wedge weds *wee *weed weeds *week *weeks ween weep weeps wei *weigh weir *weird weld welds *well *wells *welsh welt wen wench *wendy *went wept wer *were *wes *west wests *wet weve wha whack *whale wham wharf *what *whats *wheat *wheel *when *where whet whew whey *which whiff whig whigs *while whim whims whine whiny *whip whips whirl whisk whit *white whiz *who *whoa *whole *whom whoo whoop *whore whorl *whose *why whys wick wicks wid *wide widen *wider *widow *width wield *wife wifes *wig wigan wight wigs *wild wilds wile wiles *will *wills *willy wilt wily wim *win wince winch *wind *winds windy *wine *wines *wing *wings wink winks *wins *wipe *wiped wiper wipes wir *wire *wired *wires wiry wis *wise wiser *wish wisp *wit *witch *with wits witty *wives wiz woe woes wok *woke wold *wolf *woman *womb *women *won *wong wonky *wont *woo *wood *woods *woody wooed woof *wool wop *word *words wordy *wore *work *works *world *worm *worms *worn *worry *worse *worst wort *worth wot *would *wound wove woven *wow wowed wows *wrap wraps *wrath wreak *wreck wren wrest wring *wrist writ *write writs *wrong *wrote wry wut wye wyn wynn xenon xmas *yacht yah *yahoo yak *yale yam yams yan *yang yank yanks yao yap yar *yard *yards *yarn yarns yas yat yaw yawn yawns yaya *yea *yeah *year yearn *years *yeast yee *yell yells yelp *yemen *yen yeo *yep yer *yes *yet yew *yield yin yip *yoga yogi yoke yolk yolks yom yon yore *york *you youd *young *your *yours yous *youth youve yow yoy yrs *yuan yucca yuck yuh yuki yule yuma yummy yun zac *zach zag zain zak zaman zany zeal zebra zed zee zeke *zen *zero zeros zest zeta zeus zig *zinc zing zion *zip zippy zips zonal *zone zoned *zones *zoo *zoom zooms zoos zorro zulu";
+const DICT = [];            // every playable word
+const CORE_SET = new Set(); // common words used as puzzle start/target
+const CORE_BY_LEN = {3:[],4:[],5:[]};
+const BY_LEN = {3:[],4:[],5:[]};
+for (const tok of DICT_RAW.split(" ")){
+  const core = tok[0]==="*";
+  const w = core ? tok.slice(1) : tok;
+  DICT.push(w);
+  if (core){ CORE_SET.add(w); if (CORE_BY_LEN[w.length]) CORE_BY_LEN[w.length].push(w); }
+  if (BY_LEN[w.length]) BY_LEN[w.length].push(w);
+}
+const DICT_SET = new Set(DICT);
+
+/* ---------- ladder graphs ---------- */
+const GRAPHS = {3:null,4:null,5:null};
+function getGraph(len){
+  if (GRAPHS[len]) return GRAPHS[len];
+  const ws = BY_LEN[len];
+  const sig = new Map();
+  for (const w of ws) for (let i=0;i<len;i++){
+    const k = w.slice(0,i)+"\0"+w.slice(i+1);
+    let a = sig.get(k); if (!a){ a=[]; sig.set(k,a); } a.push(w);
+  }
+  const adj = new Map(); for (const w of ws) adj.set(w,[]);
+  for (const arr of sig.values())
+    for (const a of arr) for (const b of arr) if (a!==b) adj.get(a).push(b);
+  GRAPHS[len] = {ws, adj};
+  return GRAPHS[len];
+}
+function bfsFrom(word, adj){
+  const dist = new Map([[word,0]]);
+  const q = [word];
+  for (let qi=0; qi<q.length; qi++){
+    const u = q[qi], d = dist.get(u);
+    for (const v of adj.get(u)) if (!dist.has(v)){ dist.set(v,d+1); q.push(v); }
+  }
+  return dist;
+}
+
+/* ---------- persistence ---------- */
+const SAVE_KEY = "molt.save.v1";
+const save = Object.assign({score:0, essence:6, level:1, streak:0, best:0, solved:0, muted:false, seenRules:false},
+  JSON.parse(localStorage.getItem(SAVE_KEY)||"{}"));
+function persist(){ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+
+/* ---------- state ---------- */
+const state = {
+  len:3, start:"", target:"", par:0,
+  path:[], changes:[], sorePos:-1, sel:null,
+  distT:null, moves:0, hintUsed:false
+};
+function cur(){ return state.path[state.path.length-1]; }
+
+/* ---------- puzzle generation ---------- */
+function paramsFor(level){
+  if (level <= 2) return {len:3, minP:3, maxP:Math.min(3+level,5)};
+  if (level <= 6) return {len:4, minP:3, maxP:Math.min(2+level,7)};
+  const useFive = (level % 3 === 0);
+  return {len: useFive?5:4, minP: useFive?5:5, maxP: useFive?8:8};
+}
+function genPuzzle(level){
+  for (let attempt=0; attempt<4; attempt++){
+    const p = paramsFor(level);
+    const g = getGraph(p.len);
+    for (let t=0; t<80; t++){
+      const pool = CORE_BY_LEN[p.len].length ? CORE_BY_LEN[p.len] : g.ws;
+      const start = pool[Math.floor(Math.random()*pool.length)];
+      if (g.adj.get(start).length === 0) continue;
+      const dist = bfsFrom(start, g.adj);
+      const cands = [];
+      for (const [w,d] of dist) if (d>=p.minP && d<=p.maxP && CORE_SET.has(w)) cands.push([w,d]);
+      if (!cands.length) continue;
+      const pick = cands[Math.floor(Math.random()*cands.length)];
+      return {len:p.len, start, target:pick[0], par:pick[1]};
+    }
+  }
+  const g = getGraph(3);
+  for (let t=0; t<200; t++){
+    const pool = CORE_BY_LEN[3].length ? CORE_BY_LEN[3] : g.ws;
+    const start = pool[Math.floor(Math.random()*pool.length)];
+    const dist = bfsFrom(start, g.adj);
+    const cands = [];
+    for (const [w,d] of dist) if (d>=3 && d<=5 && CORE_SET.has(w)) cands.push([w,d]);
+    if (cands.length) { const pick = cands[Math.floor(Math.random()*cands.length)];
+      return {len:3, start, target:pick[0], par:pick[1]}; }
+  }
+  return {len:3, start:"cat", target:"dog", par:3};
+}
+function loadPuzzle(pz){
+  state.len=pz.len; state.start=pz.start; state.target=pz.target; state.par=pz.par;
+  state.path=[pz.start]; state.changes=[]; state.sorePos=-1; state.sel=null;
+  state.distT=bfsFrom(pz.target, getGraph(pz.len).adj);
+  state.moves=0; state.hintUsed=false;
+}
+
+/* ---------- sound ---------- */
+let AC=null;
+function tone(freq, dur, type, gain){
+  if (save.muted) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    if (AC.state==="suspended") AC.resume();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type||"sine"; o.frequency.value=freq;
+    g.gain.value=gain||0.07;
+    o.connect(g); g.connect(AC.destination);
+    const t=AC.currentTime;
+    g.gain.setValueAtTime(g.gain.value,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.start(t); o.stop(t+dur+0.02);
+  }catch(e){}
+}
+const sMove=()=>tone(560,0.09,"sine",0.06);
+const sBad=()=>{tone(150,0.12,"square",0.05);};
+const sSore=()=>tone(220,0.10,"triangle",0.06);
+const sWin=()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>tone(f,0.16,"sine",0.08),i*90));};
+const sCoin=()=>{tone(880,0.08,"sine",0.06); setTimeout(()=>tone(1320,0.1,"sine",0.06),70);};
+
+/* ---------- rendering ---------- */
+const $ = id=>document.getElementById(id);
+const tilesEl=$("tiles"), targetEl=$("targetWord"), msgEl=$("msg"), pathEl=$("path"), keysEl=$("keys");
+let msgTimer=null;
+function msg(text, kind){
+  msgEl.textContent=text;
+  msgEl.className="msg"+(kind?" "+kind:"");
+  clearTimeout(msgTimer);
+  msgTimer=setTimeout(()=>{ if(msgEl.textContent===text) msgEl.textContent="Tap a tile, then tap a letter."; msgEl.className="msg"; },2600);
+}
+function renderHud(){
+  $("score").textContent=save.score;
+  $("streak").textContent=save.streak;
+  $("essence").textContent=save.essence;
+  $("lvl").textContent=save.level;
+  $("lenInfo").textContent=state.len+" letters";
+  $("par").textContent=state.par;
+  $("moves").textContent=state.moves;
+  $("sndBtn").style.color = save.muted ? "#525a75" : "var(--accent2)";
+  $("hintBtn").disabled = save.essence < 3;
+}
+function renderTiles(){
+  const word=cur();
+  tilesEl.innerHTML="";
+  for (let i=0;i<state.len;i++){
+    const b=document.createElement("button");
+    b.className="tile"+(i===state.sel?" sel":"")+(i===state.sorePos?" sore":"");
+    b.textContent=word[i].toUpperCase();
+    b.title = i===state.sorePos ? "sore — it can't change this move" : "tap, then pick a letter";
+    b.onclick=()=>selectTile(i,b);
+    tilesEl.appendChild(b);
+  }
+}
+function renderTarget(){
+  targetEl.innerHTML="";
+  for (const ch of state.target){
+    const d=document.createElement("div");
+    d.className="gtile"; d.textContent=ch.toUpperCase();
+    targetEl.appendChild(d);
+  }
+}
+function renderPath(){
+  pathEl.innerHTML="";
+  for (let i=0;i<state.path.length;i++){
+    const w=state.path[i];
+    const c=document.createElement("span");
+    c.className="chip"+(i===state.path.length-1?" last":"");
+    const ci=state.changes[i-1];
+    if (ci==null) c.textContent=w.toUpperCase();
+    else c.innerHTML=w.slice(0,ci).toUpperCase()+"<span class='hl'>"+w[ci].toUpperCase()+"</span>"+w.slice(ci+1).toUpperCase();
+    pathEl.appendChild(c);
+    if (i<state.path.length-1){
+      const a=document.createElement("span"); a.className="chip"; a.textContent="→"; a.style.border="none"; a.style.background="none";
+      pathEl.appendChild(a);
+    }
+  }
+}
+function renderDist(){
+  const d=state.distT.get(cur());
+  const total=state.par;
+  const remain=d==null?null:d;
+  $("dist").innerHTML = remain==null ? "" :
+    (remain===0 ? "<b>That's the target word!</b>"
+                : "shortest path from here: <b>"+remain+"</b> move"+(remain===1?"":"s"));
+  const frac = remain==null?0:Math.max(0,Math.min(1,1-remain/Math.max(total,remain+1)));
+  $("fill").style.width=(remain===0?100:Math.round(frac*100))+"%";
+  $("fill").style.background = remain===0 ? "var(--accent)" : undefined;
+}
+function renderKeys(){
+  keysEl.innerHTML="";
+  const rows=["qwertyuiop","asdfghjkl","zxcvbnm"];
+  const word=cur();
+  for (const row of rows){
+    const r=document.createElement("div"); r.className="krow";
+    for (const ch of row){
+      const k=document.createElement("button");
+      k.className="key"+(word.includes(ch)?" dim":"");
+      k.textContent=ch.toUpperCase();
+      k.onclick=()=>applyLetter(ch);
+      r.appendChild(k);
+    }
+    keysEl.appendChild(r);
+  }
+}
+function renderAll(){ renderHud(); renderTiles(); renderTarget(); renderPath(); renderDist(); renderKeys(); }
+
+/* ---------- interaction ---------- */
+function selectTile(i, el){
+  if (i===state.sorePos){ shakeTile(el||tilesEl.children[i]); sSore(); msg("That letter is still sore — it rests one move.","warn"); return; }
+  state.sel = (state.sel===i) ? null : i;
+  renderTiles();
+}
+function shakeTile(el){
+  if(!el) return;
+  el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+}
+function applyLetter(ch){
+  if (state.sel==null){ msg("First tap the tile you want to change.","warn"); sBad(); return; }
+  const pos=state.sel;
+  if (pos===state.sorePos){ shakeTile(tilesEl.children[pos]); sSore(); msg("That letter is still sore — it can't change on this move.","warn"); return; }
+  const word=cur();
+  if (word[pos]===ch){ msg("It already has that letter."); return; }
+  const nw=word.slice(0,pos)+ch+word.slice(pos+1);
+  if (!DICT_SET.has(nw)){ shakeTile(tilesEl.children[pos]); sBad(); msg("\u201C"+nw.toUpperCase()+"\u201D is not in the word list.","warn"); return; }
+  state.path.push(nw); state.changes.push(pos);
+  state.sorePos=pos; state.sel=null; state.moves++;
+  sMove();
+  if (nw===state.target){ renderAll(); setTimeout(win,320); return; }
+  renderAll();
+}
+function undo(){
+  if (state.path.length<=1){ msg("Nothing to undo."); return; }
+  const undone=state.changes.pop();
+  state.path.pop();
+  state.sorePos=undone; state.sel=null; state.moves++;
+  msg("Undone. That costs +1 move.","warn");
+  tone(300,0.08,"triangle",0.05);
+  renderAll();
+}
+function hint(){
+  if (save.essence<3){ msg("Not enough essence — solve words to earn more.","warn"); sBad(); return; }
+  const word=cur();
+  const d0=state.distT.get(word);
+  if (d0==null||d0===0){ renderAll(); return; }
+  const adj=getGraph(state.len).adj;
+  let best=null, bestD=d0;
+  for (const v of adj.get(word)){
+    const d=state.distT.get(v);
+    if (d!=null && d<bestD){ bestD=d; best=v; }
+  }
+  if (!best){ msg("No closer word exists from here — try Undo.","warn"); return; }
+  save.essence-=3; state.hintUsed=true; persist(); renderHud();
+  const pos=[...Array(state.len).keys()].find(i=>best[i]!==word[i]);
+  if (pos===state.sorePos) msg("Hint: "+best.toUpperCase()+" — but that tile is sore. Undo once first.","warn");
+  else { state.sel=pos; msg("Hint: try "+best.toUpperCase()+".","good"); renderTiles(); }
+  sCoin();
+}
+function skipPuzzle(){
+  loadPuzzle(genPuzzle(save.level));
+  msg("Fresh puzzle. Your streak keeps.");
+  renderAll();
+}
+
+/* ---------- win ---------- */
+const WIN_LINES=["Fresh skin.","A clean molt.","The word is reborn.","Shed beautifully.","New letter, new life."];
+function win(){
+  const stars = state.moves<=state.par ? 3 : state.moves<=state.par+2 ? 2 : 1;
+  save.solved++;
+  save.streak = stars>=2 ? save.streak+1 : 0;
+  save.best=Math.max(save.best,save.streak);
+  const mult = 1 + 0.25*Math.min(save.streak,8);
+  const gained = Math.round((40*state.len + (stars-1)*60) * mult);
+  const essenceGain = 1+stars;
+  save.score+=gained; save.essence+=essenceGain; save.level++;
+  persist();
+  $("winTitle").textContent=WIN_LINES[Math.floor(Math.random()*WIN_LINES.length)];
+  $("winStars").textContent="\u2605".repeat(stars)+"\u2606".repeat(3-stars);
+  $("winSub").innerHTML="Moves "+state.moves+" &middot; Par "+state.par+" &nbsp;&bull;&nbsp; +"+gained+" score &nbsp;&bull;&nbsp; +"+essenceGain+" essence";
+  const lad=$("winLadder"); lad.innerHTML="";
+  state.path.forEach((w,i)=>{
+    const r=document.createElement("div"); r.className="rung";
+    const ci=state.changes[i-1];
+    r.innerHTML = ci==null ? w.toUpperCase()
+      : w.slice(0,ci).toUpperCase()+"<span class='hl'>"+w[ci].toUpperCase()+"</span>"+w.slice(ci+1).toUpperCase();
+    lad.appendChild(r);
+    if (i<state.path.length-1){ const a=document.createElement("div"); a.className="arrow"; a.textContent="\u2193"; lad.appendChild(a); }
+  });
+  $("winOverlay").classList.remove("hidden");
+  sWin();
+  renderHud();
+}
+$("nextBtn").onclick=()=>{ $("winOverlay").classList.add("hidden"); loadPuzzle(genPuzzle(save.level)); renderAll(); };
+
+/* ---------- keys & buttons ---------- */
+$("undoBtn").onclick=undo;
+$("hintBtn").onclick=hint;
+$("skipBtn").onclick=skipPuzzle;
+$("helpBtn").onclick=()=>{ $("helpOverlay").classList.remove("hidden"); };
+$("playBtn").onclick=()=>{ save.seenRules=true; persist(); $("helpOverlay").classList.add("hidden"); };
+$("sndBtn").onclick=()=>{ save.muted=!save.muted; persist(); renderHud(); if(!save.muted) sCoin(); };
+document.addEventListener("keydown",e=>{
+  if ($("winOverlay").classList.contains("hidden")===false){ if(e.key==="Enter") $("nextBtn").click(); return; }
+  if ($("helpOverlay").classList.contains("hidden")===false){ if(e.key==="Enter") $("playBtn").click(); return; }
+  if (e.key>="a"&&e.key<="z"&&e.key.length===1) applyLetter(e.key);
+  else if (e.key>="A"&&e.key<="Z"&&e.key.length===1) applyLetter(e.key.toLowerCase());
+  else if (e.key==="Backspace"){ e.preventDefault(); undo(); }
+  else if (e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    const dir = e.key==="ArrowRight"?1:-1;
+    let i = state.sel==null ? (dir===1?0:state.len-1) : (state.sel+dir+state.len)%state.len;
+    for (let k=0;k<state.len && i===state.sorePos;k++) i=(i+dir+state.len)%state.len;
+    state.sel=i; renderTiles();
+  }
+});
+
+/* ---------- boot ---------- */
+loadPuzzle(genPuzzle(save.level));
+renderAll();
+if (!save.seenRules) $("helpOverlay").classList.remove("hidden");
+</script>
+</body>
+</html>
